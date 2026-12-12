@@ -1309,6 +1309,11 @@ function love.mousepressed(x,y,b)
             colocarEdificio(math.floor(mx/T),math.floor((my-MAPA_OY)/T),modoConstruccion)
             return
         end
+        if my>=MAPA_OY and my<MAPA_OY+FILAS*T then
+            local tx,ty=math.floor(mx/T),math.floor((my-MAPA_OY)/T)
+            local g=gridGet(tx,ty)
+            if g==T_ROCA or g==T_VETA then alternarMarca(tx,ty); return end
+        end
         local elegido=nil
         for _,a in ipairs(astronautas) do
             if not a.dentro and dist(mx,my,a.x,a.y)<8 then elegido=a break end
