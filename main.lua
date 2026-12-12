@@ -548,7 +548,23 @@ local function actualizarAstronauta(a,dt)
     if a.sueno>75 or a.satisfaccion<25 then labor=0.6 end
 
     -- tareas
-    if a.tarea=="idle" then decidirTrabajo(a); return end
+    if a.tarea=="idle" then
+        decidirTrabajo(a)
+        if a.tarea~="idle" then return end
+        -- paseo: sin marcas libres, deambula cerca del modulo
+        a.tEspera=(a.tEspera or 0)-dt
+        if a.px and moverRecto(a,a.px,a.py,dt*0.5) then a.px=nil; a.tEspera=1+math.random()*2.5 end
+        if not a.px and a.tEspera<=0 then
+            for _=1,12 do
+                local tx,ty=math.random(0,COLS-1),math.random(0,FILAS-1)
+                local x,y=tx*T+8,MAPA_OY+ty*T+8
+                if not esSolido(tx,ty) and dist(x,y,PUERTA.x,PUERTA.y)<base.radioOxigeno*0.9 then
+                    a.px,a.py=x,y; break
+                end
+            end
+        end
+        return
+    end
 
     if a.tarea=="picarPiedra" or a.tarea=="picarMetal" then
         local g=gridGet(a.txObj,a.tyObj)
@@ -650,11 +666,6 @@ local function actualizarPlantas(dt)
         end
     end
 end
- limpiarMarcas()
- if #marcas==0 and not avisoMarcas and tiempo>8 then
-     avisoMarcas=true
-     flotanteCentro("MARCA ROCAS O VETAS CON CLICK",{1,0.9,0.4})
- elseif #marcas>0 then avisoMarcas=false end
 -- ================= EDIFICIOS =================
 local function gastar(def)
     if almacen.piedra<def.piedra or almacen.metal<def.metal then return false end
@@ -798,6 +809,11 @@ local function updateMundo(dt)
     tiempo=tiempo+dt
     actualizarEnergia()
     actualizarPlantas(dt)
+    limpiarMarcas()
+    if #marcas==0 and not avisoMarcas and tiempo>8 then
+        avisoMarcas=true
+        flotanteCentro("MARCA ROCAS O VETAS CON CLICK",{1,0.9,0.4})
+    elseif #marcas>0 then avisoMarcas=false end
 
     -- soporte vital de la base
     almacen.oxigeno=math.max(0,almacen.oxigeno-#astronautas*0.22*dt)
