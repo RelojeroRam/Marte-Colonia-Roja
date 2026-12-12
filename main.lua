@@ -1069,6 +1069,15 @@ end
 -- ================= ESCENAS =================
 local function dibujarMundo()
     love.graphics.setColor(1,1,1,1); love.graphics.draw(canvasMapa,0,MAPA_OY)
+    -- marcas de trabajo: cuadrado pulsante sobre el item seleccionado
+    for _,m in ipairs(marcas) do
+        local px,py=m.tx*T,MAPA_OY+m.ty*T
+        local pulso=0.55+0.45*math.sin(tiempo*6)
+        if m.dueno then love.graphics.setColor(0.45,1,0.45,pulso)
+        else love.graphics.setColor(1,0.85,0.25,pulso) end
+        love.graphics.rectangle("line",px+0.5,py+0.5,T-1,T-1)
+        love.graphics.rectangle("fill",px+T/2-1,py+T/2-1,2,2)
+    end
     love.graphics.push()
     if shake>0 then love.graphics.translate(math.random(-1,1),math.random(-1,1)) end
 
