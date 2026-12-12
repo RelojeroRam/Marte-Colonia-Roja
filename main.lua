@@ -36,6 +36,7 @@ local CAP_O2, CAP_PIE, CAP_MET, CAP_RAC, CAP_SEM = 200, 200, 60, 99, 20
 
 local base = { vida=150, vidaMax=150, nivel=1, radioOxigeno=42 }
 local marcas = {}
+local objetivo = nil   -- enemigo seleccionado con click
 local avisoMarcas = false
 local avisoEnergia = false
 local astronautas, invernaderos, paneles, alienigenas = {}, {}, {}, {}
@@ -515,14 +516,24 @@ local function actualizarAstronauta(a,dt)
             if d<nilD then nilD=d; enemigo=e end
         end
     end
+    if objetivo and not objetivo.muerto then enemigo=objetivo end
     if enemigo then
-        if a.valentia>=0.5 then
+        -- decision organica: cada 0,8 s se tira contra su porcentaje de valentia
+        a.tDecide=(a.tDecide or 0)-dt
+        if a.tDecide<=0 or not a.accion then
+            a.tDecide=0.8
+            local r=math.random()
+            if r<a.valentia then a.accion="atacar"
+            elseif r<a.valentia+(1-a.valentia)*0.6 then a.accion="dudar"
+            else a.accion="huir" end
+        end
+        if a.accion=="atacar" or a.accion=="dudar" then
             a.estado="combatir"
             local dx,dy=enemigo.x-a.x,enemigo.y-a.y
             local d=math.sqrt(dx*dx+dy*dy)
-            if d>a.rangoDisparo then moverRecto(a,enemigo.x,enemigo.y,dt)
+            if a.accion=="atacar" and d>a.rangoDisparo then moverRecto(a,enemigo.x,enemigo.y,dt)
             elseif d<22 then moverRecto(a,a.x-dx,a.y-dy,dt) end
-            if a.cd<=0 then
+            if d<=a.rangoDisparo and a.cd<=0 then
                 a.cd=a.cadencia
                 local ux,uy=enemigo.x,enemigo.y
                 if math.random()<a.torpeza*0.4 then   -- torpeza: fallo de puntería
@@ -1098,6 +1109,11 @@ local function dibujarMundo()
     love.graphics.setColor(0.4,0.8,1,0.07); love.graphics.circle("fill",PUERTA.x,PUERTA.y,base.radioOxigeno)
     love.graphics.setColor(0.4,0.8,1,0.18); love.graphics.circle("line",PUERTA.x,PUERTA.y,base.radioOxigeno)
 
+    if objetivo and objetivo.muerto then objetivo=nil end
+    if objetivo then
+        love.graphics.setColor(1,0.3,0.25,1)
+        love.graphics.rectangle("line",objetivo.x-8.5,objetivo.y-8.5,17,17)
+    end
     dibujarModulo()
     for _,iv in ipairs(invernaderos) do dibujarInvernadero(iv) end
     for _,p in ipairs(paneles) do dibujarPanel(p) end
@@ -1335,6 +1351,12 @@ function love.mousepressed(x,y,b)
             local tx,ty=math.floor(mx/T),math.floor((my-MAPA_OY)/T)
             local g=gridGet(tx,ty)
             if g==T_ROCA or g==T_VETA then alternarMarca(tx,ty); return end
+        end
+        for _,e in ipairs(alienigenas) do
+            if not e.muerto and dist(mx,my,e.x,e.y)<10 then
+                objetivo=(objetivo==e) and nil or e
+                play("construir",0.3); return
+            end
         end
         local elegido=nil
         for _,a in ipairs(astronautas) do
