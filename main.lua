@@ -8,6 +8,7 @@ local video = require "video"
 local fp    = require "fuente_pixel"
 local pausa = require "pausa"
 local percusion = require "percusion"
+local fx = require "fx"
 
 -- ================= CONSTANTES =================
 local T = 16
@@ -211,14 +212,31 @@ local function dibujarTileBase(px,py,tipo,tx,ty)
         love.graphics.rectangle("fill",px+math.floor(h*13),py+math.floor(h2*13),2,1)
     end
     if tipo==T_ROCA then
-        love.graphics.setColor(0.34,0.28,0.26,1); love.graphics.rectangle("fill",px+2,py+4,12,10)
-        love.graphics.setColor(0.46,0.40,0.36,1); love.graphics.rectangle("fill",px+3,py+5,8,4)
-        love.graphics.setColor(0.62,0.58,0.55,1); love.graphics.rectangle("fill",px+4,py+6,3,2)
+        -- monton de piedras: cantos redondeados amontonados
+        local piedras={{4,11,3.2},{8,12,3.6},{12,11,3.0},{6,8,3.0},{10,8,2.8},{8,5.5,2.4}}
+        for i,p in ipairs(piedras) do
+            local h=hash2(tx*7+i*3,ty*11+i)
+            local g=0.34+h*0.22
+            love.graphics.setColor(g*0.92,g*0.86,g*0.82,1)
+            love.graphics.circle("fill",px+p[1],py+p[2],p[3])
+            love.graphics.setColor(g+0.22,g+0.20,g+0.18,1)
+            love.graphics.circle("fill",px+p[1]-1,py+p[2]-1,p[3]*0.45)
+        end
     elseif tipo==T_VETA then
-        love.graphics.setColor(0.34,0.28,0.26,1); love.graphics.rectangle("fill",px+2,py+4,12,10)
-        love.graphics.setColor(0.75,0.65,0.35,1)
-        love.graphics.rectangle("fill",px+4,py+6,2,2); love.graphics.rectangle("fill",px+8,py+9,2,2)
-        love.graphics.setColor(0.95,0.85,0.5,1); love.graphics.rectangle("fill",px+7,py+6,1,1)
+        -- cuarzo: cristales puntiagudos palidos sobre la roca
+        love.graphics.setColor(0.36,0.30,0.28,1)
+        love.graphics.circle("fill",px+5,py+12,3.2); love.graphics.circle("fill",px+11,py+12,3.0)
+        love.graphics.circle("fill",px+8,py+13,3.4)
+        local cristales={{5,12,3,6},{8,13,4,9},{11,12,3,7},{6.5,13,2,4},{10,13,2,5}}
+        for i,c in ipairs(cristales) do
+            local h=hash2(tx*13+i,ty*3+i*7)
+            love.graphics.setColor(0.78,0.74,0.92,0.92)
+            love.graphics.polygon("fill",px+c[1]-c[3]/2,py+c[2],px+c[1],py+c[2]-c[4]-h*2,px+c[1]+c[3]/2,py+c[2])
+            love.graphics.setColor(0.96,0.94,1,0.95)
+            love.graphics.polygon("fill",px+c[1],py+c[2]-c[4]-h*2,px+c[1]+c[3]/2,py+c[2],px+c[1],py+c[2])
+            love.graphics.setColor(1,1,1,1)
+            love.graphics.rectangle("fill",px+c[1],py+c[2]-c[4]-h*2,1,1)
+        end
     elseif tipo==T_CRATER then
         love.graphics.setColor(0.55,0.28,0.16,1); love.graphics.circle("fill",px+8,py+8,5)
         love.graphics.setColor(0.65,0.35,0.2,1); love.graphics.circle("fill",px+8,py+8,3)
@@ -281,6 +299,7 @@ local function estadoTexto(a)
     if a.estado=="huir" then return "HUYENDO" end
     if a.tarea=="picarPiedra" then return "MINANDO PIEDRA" end
     if a.tarea=="picarMetal" then return "MINANDO METAL" end
+    if a.tarea=="cultivar" then return "CULTIVANDO" end
     if a.tarea=="depositar" then return "LLEVANDO CARGA" end
     return "CAMINANDO"
 end
@@ -406,9 +425,14 @@ local function quitarMarca(i)
     table.remove(marcas,i)
 end
 
+local function esCultivo(tx,ty)
+    local e=edificioEn(tx,ty)
+    return e and e.tipo=="invernadero"
+end
+
 local function alternarMarca(tx,ty)
     local g=gridGet(tx,ty)
-    if g~=T_ROCA and g~=T_VETA then return end
+    if g~=T_ROCA and g~=T_VETA and not esCultivo(tx,ty) then return end
     local i=marcaEn(tx,ty)
     if i then
         quitarMarca(i); play("construir",0.25)
@@ -432,7 +456,7 @@ local function limpiarMarcas()
     for i=#marcas,1,-1 do
         local m=marcas[i]
         local g=gridGet(m.tx,m.ty)
-        if g~=T_ROCA and g~=T_VETA then quitarMarca(i) end
+        if g~=T_ROCA and g~=T_VETA and not esCultivo(m.tx,m.ty) then quitarMarca(i) end
     end
 end
 
@@ -453,7 +477,8 @@ local function decidirTrabajo(a)
     end
     if mejor then
         local g=gridGet(mejor.tx,mejor.ty)
-        a.tarea = (g==T_ROCA) and "picarPiedra" or "picarMetal"
+        if esCultivo(mejor.tx,mejor.ty) then a.tarea="cultivar"
+        else a.tarea = (g==T_ROCA) and "picarPiedra" or "picarMetal" end
         a.txObj,a.tyObj=mejor.tx,mejor.ty
         a.tAccion=0
         mejor.dueno=a          -- una marca = un astronauta asignado
@@ -620,6 +645,38 @@ nodosReclamados[a.tyObj*COLS+a.txObj]=nil
         end
         return
     end
+
+    if a.tarea=="cultivar" then
+        local iv=edificioEn(a.txObj,a.tyObj)
+        if not iv or iv.tipo~="invernadero" then a.tarea="idle"; return end
+        local adj=adyacenteLibre(a.txObj,a.tyObj,a)
+        if not adj then a.tarea="idle"; return end
+        if moverRecto(a,adj.tx*T+8,MAPA_OY+adj.ty*T+8,dt) then
+            a.tAccion=a.tAccion+dt*labor
+            if a.tAccion>=3 then
+                a.tAccion=0
+                for i=1,4 do
+                    local sl=iv.slots[i]
+                    if sl and sl.etapa<2 then
+                        sl.t=sl.t+10
+                        explosionParticulas(iv.x,iv.y,{0.45,0.85,0.45},3,16)
+                        break
+                    elseif sl and sl.etapa==2 then
+                        sl.etapa=1; sl.t=40
+                        almacen.raciones=math.min(CAP_RAC,almacen.raciones+2)
+                        if math.random()<0.4 and almacen.semillas<CAP_SEM then
+                            almacen.semillas=almacen.semillas+1
+                        end
+                        flotanteEn(iv.x,iv.y-8,"COSECHA +2",{0.55,0.95,0.55})
+                        explosionParticulas(iv.x,iv.y,{0.6,0.95,0.5},5,22)
+                        break
+                    end
+                end
+            end
+        end
+        return
+    end
+
 
     if a.tarea=="depositar" then
         if moverRecto(a,PUERTA.x,PUERTA.y,dt) or dist(a.x,a.y,PUERTA.x,PUERTA.y)<20 then
@@ -1258,6 +1315,7 @@ function love.load()
     video.load()
     initAudio()
     percusion.load()
+    fx.load()
     love.window.setTitle(TITULO)
     pausa.alReiniciar=function() nuevoJuego() end
     pausa.alMenu=function() estado=MODO_MENU end
@@ -1274,6 +1332,7 @@ function love.update(dt)
     raton.y=(my-video.offset_y)/video.scale
     if pausa.estaEnPausa() then return end
     percusion.update(dt, #alienigenas>0)
+    fx.update(dt, #alienigenas>0)
     if estado==MODO_JUGAR then updateMundo(dt*velocidadJuego*RITMO)
     elseif estado==MODO_FIN then updateFX(dt) end
 end
@@ -1353,7 +1412,7 @@ function love.mousepressed(x,y,b)
         if my>=MAPA_OY and my<MAPA_OY+FILAS*T then
             local tx,ty=math.floor(mx/T),math.floor((my-MAPA_OY)/T)
             local g=gridGet(tx,ty)
-            if g==T_ROCA or g==T_VETA then alternarMarca(tx,ty); return end
+            if g==T_ROCA or g==T_VETA or esCultivo(tx,ty) then alternarMarca(tx,ty); return end
         end
         for _,e in ipairs(alienigenas) do
             if not e.muerto and dist(mx,my,e.x,e.y)<10 then
