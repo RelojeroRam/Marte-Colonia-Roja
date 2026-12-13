@@ -14,15 +14,21 @@ local ranking = require "ranking"
 local retrato = require "retrato"
 
 -- ================= BICOLOR ZX: rojo y negro =================
--- Todo color se traduce a tinta roja sobre papel negro, como
--- en el Spectrum: negro, rojo oscuro y rojo brillante.
+-- El suelo de Marte en rojo; colonos, enemigos y letras en
+-- negro; solo el tooltip en blanco sobre rectangulo negro.
 local setColorReal = love.graphics.setColor
+local tooltipBlanco = false
 love.graphics.setColor = function(r,g,b,a)
     if type(r)=="table" then r,g,b,a = r[1],r[2],r[3],r[4] end
-    local lum = 0.3*(r or 0) + 0.59*(g or 0) + 0.11*(b or 0)
-    if lum < 0.16 then setColorReal(0,0,0,a)
-    elseif lum < 0.45 then setColorReal(0.55,0.04,0.02,a)
-    else setColorReal(1,0.13,0.08,a) end
+    r,g,b = r or 0, g or 0, b or 0
+    if tooltipBlanco then setColorReal(r,g,b,a); return end
+    if r>g+0.12 and r>b+0.12 then
+        -- familia roja: el suelo y la tormenta
+        if r<0.35 then setColorReal(0.45,0.03,0.02,a)
+        else setColorReal(0.92,0.08,0.05,a) end
+    else
+        setColorReal(0,0,0,a)
+    end
 end
 
 -- ================= CONSTANTES =================
@@ -310,8 +316,14 @@ local function estadoTexto(a)
 end
 
 local function crearAstronauta()
+    local nombre
+    repeat
+        nombre=NOMBRES[math.random(#NOMBRES)]..math.random(1,9)
+        local repetido=false
+        for _,o in ipairs(astronautas) do if o.nombre==nombre then repetido=true end end
+    until not repetido
     local a={
-        nombre=NOMBRES[math.random(#NOMBRES)]..math.random(1,9),
+        nombre=nombre,
         x=PUERTA.x+math.random(-10,10), y=PUERTA.y+math.random(-6,6),
         vida=30, vidaMax=30,
         o2=100, o2Max=100,
@@ -1208,11 +1220,13 @@ local function dibujarMundo()
 end
 
 local function cajaTooltip(lineas)
+    tooltipBlanco=true
     local ancho=0
     for _,l in ipairs(lineas) do ancho=math.max(ancho,#l*6+8) end
     love.graphics.setColor(0,0,0,0.88); love.graphics.rectangle("fill",4,20,ancho,8+#lineas*8)
     love.graphics.setColor(1,1,1,1); love.graphics.rectangle("line",4,20,ancho,8+#lineas*8)
     for i,l in ipairs(lineas) do fp.print(l,8,20+i*8-4,1,1,1,1) end
+    tooltipBlanco=false
 end
 
 local function dibujarTooltip()
@@ -1276,7 +1290,7 @@ local function dibujarTormenta()
 end
 
 local function dibujarHUD()
-    love.graphics.setColor(0,0,0,1); love.graphics.rectangle("fill",0,0,320,HUD_ALTO)
+    love.graphics.setColor(0.92,0.08,0.05,1); love.graphics.rectangle("fill",0,0,320,HUD_ALTO)
     love.graphics.setColor(0.55,0.05,0.03,1); love.graphics.rectangle("fill",0,HUD_ALTO-1,320,1)
     fp.print("SOL "..math.floor(tiempo/120),6,5,1,1,1,1)
     fp.print("NAVE",60,5,1,1,1,1)
@@ -1291,7 +1305,7 @@ end
 
 local function dibujarBarra()
     local y=240-BARRA_ALTO
-    love.graphics.setColor(0.1,0.06,0.06,1); love.graphics.rectangle("fill",0,y,320,BARRA_ALTO)
+    love.graphics.setColor(0.92,0.08,0.05,1); love.graphics.rectangle("fill",0,y,320,BARRA_ALTO)
     love.graphics.setColor(0.4,0.25,0.2,1); love.graphics.rectangle("fill",0,y,320,1)
     for i,key in ipairs(ORDEN_EDIF) do
         local def=DEF_EDIFICIOS[key]; local x=3+(i-1)*52
