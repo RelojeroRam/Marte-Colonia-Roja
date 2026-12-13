@@ -11,6 +11,19 @@ local percusion = require "percusion"
 local fx = require "fx"
 local enemigos = require "enemigos"
 local ranking = require "ranking"
+local retrato = require "retrato"
+
+-- ================= BICOLOR ZX: rojo y negro =================
+-- Todo color se traduce a tinta roja sobre papel negro, como
+-- en el Spectrum: negro, rojo oscuro y rojo brillante.
+local setColorReal = love.graphics.setColor
+love.graphics.setColor = function(r,g,b,a)
+    if type(r)=="table" then r,g,b,a = r[1],r[2],r[3],r[4] end
+    local lum = 0.3*(r or 0) + 0.59*(g or 0) + 0.11*(b or 0)
+    if lum < 0.16 then setColorReal(0,0,0,a)
+    elseif lum < 0.45 then setColorReal(0.55,0.04,0.02,a)
+    else setColorReal(1,0.13,0.08,a) end
+end
 
 -- ================= CONSTANTES =================
 local T = 16
@@ -19,7 +32,7 @@ local MAPA_OY = 16
 local HUD_ALTO = 16
 local BARRA_ALTO = 16
 
-local MODO_MENU, MODO_JUGAR, MODO_FIN = 1, 2, 4
+local MODO_MENU, MODO_JUGAR, MODO_TRIPULACION, MODO_FIN = 1, 2, 3, 4
 local T_SUELO, T_ROCA, T_VETA, T_CRATER, T_CUEVA = 1, 2, 3, 4, 5
 
 local PLAZA = { x0=0, y0=8, x1=5, y1=9 }
@@ -989,7 +1002,7 @@ nodosReclamados={}
     avisoEnergia=false
     versionGrid=versionGrid+1
     motivoFin="base"
-    estado=MODO_JUGAR
+    estado=MODO_TRIPULACION
 marcas = {}
 avisoMarcas = false
 end
@@ -1194,6 +1207,14 @@ local function dibujarMundo()
     end
 end
 
+local function cajaTooltip(lineas)
+    local ancho=0
+    for _,l in ipairs(lineas) do ancho=math.max(ancho,#l*6+8) end
+    love.graphics.setColor(0,0,0,0.88); love.graphics.rectangle("fill",4,20,ancho,8+#lineas*8)
+    love.graphics.setColor(1,1,1,1); love.graphics.rectangle("line",4,20,ancho,8+#lineas*8)
+    for i,l in ipairs(lineas) do fp.print(l,8,20+i*8-4,1,1,1,1) end
+end
+
 local function dibujarTooltip()
     local objetivo=selAstro
     if not objetivo then
@@ -1201,15 +1222,43 @@ local function dibujarTooltip()
             if not a.dentro and dist(raton.x,raton.y,a.x,a.y)<8 then objetivo=a break end
         end
     end
-    if not objetivo then return end
-    local a=objetivo
-    love.graphics.setColor(0,0,0,0.8); love.graphics.rectangle("fill",4,20,150,40)
-    love.graphics.setColor(0.6,0.6,0.7,1); love.graphics.rectangle("line",4,20,150,40)
-    fp.print(a.nombre,8,23,1,1,0.9,0.6)
-    fp.print(rasgosDe(a),8,30,1,0.75,0.8,0.9)
-    fp.print("O2 "..math.floor(a.o2).."  SUENO "..math.floor(a.sueno),8,37,1,0.5,0.85,1)
-    fp.print("SATISF "..math.floor(a.satisfaccion).."  VALOR "..math.floor(a.valentia*100).."%",8,44,1,0.9,0.7,0.4)
-    fp.print("AHORA: "..estadoTexto(a),8,51,1,0.6,0.9,0.6)
+    if objetivo then
+        local a=objetivo
+        cajaTooltip({a.nombre, rasgosDe(a),
+            "O2 "..math.floor(a.o2).."  VIDA "..math.floor(a.vida).."/"..a.vidaMax,
+            "SUENO "..math.floor(a.sueno).."  SATISF "..math.floor(a.satisfaccion),
+            "VALOR "..math.floor(a.valentia*100).."%  AHORA: "..estadoTexto(a)})
+        retrato.dibujar(a,268,24,2)
+        return
+    end
+    -- sobre la nave: recursos de la colonia
+    if raton.x<64 and raton.y>=MAPA_OY+5*T and raton.y<MAPA_OY+10*T then
+        local dentro=0
+        for _,a in ipairs(astronautas) do if a.dentro then dentro=dentro+1 end end
+        cajaTooltip({"NAVE NIVEL "..base.nivel,
+            "VIDA "..math.floor(base.vida).."/"..base.vidaMax.."  O2 "..math.floor(almacen.oxigeno),
+            "PIEDRA "..math.floor(almacen.piedra).."  METAL "..math.floor(almacen.metal),
+            "SEMILLAS "..math.floor(almacen.semillas).."  RACIONES "..math.floor(almacen.raciones),
+            "COLONOS "..#astronautas.."/5  DENTRO "..dentro})
+        return
+    end
+    if raton.y>=MAPA_OY and raton.y<MAPA_OY+FILAS*T then
+        local tx,ty=math.floor(raton.x/T),math.floor((raton.y-MAPA_OY)/T)
+        local e=edificioEn(tx,ty)
+        if e and e.tipo=="invernadero" then
+            local crecidas,total=0,0
+            for i=1,4 do local sl=e.slots[i] if sl then total=total+1 if sl.etapa==2 then crecidas=crecidas+1 end end end
+            cajaTooltip({"INVERNADERO","PLANTAS "..crecidas.."/"..total.." CRECIDAS",
+                "DAN OXIGENO Y COMIDA","CLICK: MARCAR PARA CULTIVAR"})
+            return
+        elseif e then
+            cajaTooltip({"PANEL SOLAR","ENERGIA +3"})
+            return
+        end
+        local g=gridGet(tx,ty)
+        if g==T_ROCA then cajaTooltip({"ROCA","CLICK: MARCAR PARA PICAR"}) return end
+        if g==T_VETA then cajaTooltip({"MINERAL","CLICK: MARCAR PARA PICAR"}) return end
+    end
 end
 
 local function dibujarTormenta()
@@ -1227,46 +1276,17 @@ local function dibujarTormenta()
 end
 
 local function dibujarHUD()
-    love.graphics.setColor(0.1,0.06,0.06,1); love.graphics.rectangle("fill",0,0,320,HUD_ALTO)
-    love.graphics.setColor(0.4,0.25,0.2,1); love.graphics.rectangle("fill",0,HUD_ALTO-1,320,1)
-    -- O2
-    love.graphics.setColor(0.3,0.7,1,1); love.graphics.circle("fill",7,6,3)
-    fp.print("O2 "..math.floor(almacen.oxigeno),13,3,1,0.5,0.85,1)
-    -- piedra
-    love.graphics.setColor(0.62,0.58,0.55,1); love.graphics.rectangle("fill",62,4,5,4)
-    fp.print(math.floor(almacen.piedra),70,3,1,0.8,0.78,0.75)
-    -- metal
-    love.graphics.setColor(0.95,0.85,0.5,1); love.graphics.rectangle("fill",102,4,4,4)
-    fp.print(math.floor(almacen.metal),109,3,1,0.95,0.85,0.5)
-    -- semillas
-    love.graphics.setColor(0.4,0.8,0.4,1); love.graphics.rectangle("fill",138,5,2,2)
-    fp.print(math.floor(almacen.semillas),143,3,1,0.5,0.85,0.5)
-    -- raciones
-    love.graphics.setColor(0.9,0.6,0.3,1); love.graphics.rectangle("fill",166,4,4,4)
-    fp.print(math.floor(almacen.raciones),173,3,1,0.9,0.65,0.4)
-    -- población y dentro
-    local dentro=0
-    for _,a in ipairs(astronautas) do if a.dentro then dentro=dentro+1 end end
-    love.graphics.setColor(0.9,0.9,0.95,1); love.graphics.rectangle("fill",206,3,3,3)
-    fp.print(#astronautas.."/5 D:"..dentro,212,3,1,0.8,0.85,1)
-    fp.print("SOL "..math.floor(tiempo/120),268,3,1,0.95,0.9,0.55)
-    -- energía y plantas
-    local prod=#paneles*3; local cons=2+2*#invernaderos
-    local cr,cg,cb=0.4,0.9,0.4
-    if energiaF<1 then cr,cg,cb=1,0.4,0.3 end
-    fp.print("ENERGIA +"..prod.."/-"..cons,4,10,1,cr,cg,cb)
-    love.graphics.setColor(0.35,0.35,0.4,1); love.graphics.rectangle("fill",120,11,40,3)
-    love.graphics.setColor(0.5,0.9,0.5,1); love.graphics.rectangle("fill",120,11,math.floor(40*base.vida/base.vidaMax),3)
-    love.graphics.setColor(0.35,0.35,0.4,1); love.graphics.rectangle("fill",168,11,40,3)
-    love.graphics.setColor(0.4,0.8,1,1); love.graphics.rectangle("fill",168,11,math.floor(40*math.min(1,almacen.oxigeno/CAP_O2)),3)
-    fp.print("NAVE",96,10,1,0.8,0.85,0.9)
-    local crecidas, total=0,0
-    for _,iv in ipairs(invernaderos) do
-        for i=1,4 do local s=iv.slots[i] if s then total=total+1 if s.etapa==2 then crecidas=crecidas+1 end end end
-    end
-    fp.print("PLANTAS "..crecidas.."/"..total,110,10,1,0.5,0.85,0.5)
-    if velocidadJuego>1 then fp.print("X2",200,10,1,0.5,1,0.5) end
-    fp.print("P:PAUSA",270,10,1,0.55,0.55,0.6)
+    love.graphics.setColor(0,0,0,1); love.graphics.rectangle("fill",0,0,320,HUD_ALTO)
+    love.graphics.setColor(0.55,0.05,0.03,1); love.graphics.rectangle("fill",0,HUD_ALTO-1,320,1)
+    fp.print("SOL "..math.floor(tiempo/120),6,5,1,1,1,1)
+    fp.print("NAVE",60,5,1,1,1,1)
+    love.graphics.setColor(0.3,0.3,0.3,1); love.graphics.rectangle("fill",92,6,44,4)
+    love.graphics.setColor(1,1,1,1); love.graphics.rectangle("fill",92,6,math.floor(44*base.vida/base.vidaMax),4)
+    fp.print("O2",146,5,1,1,1,1)
+    love.graphics.setColor(0.3,0.3,0.3,1); love.graphics.rectangle("fill",164,6,44,4)
+    love.graphics.setColor(1,1,1,1); love.graphics.rectangle("fill",164,6,math.floor(44*math.min(1,almacen.oxigeno/CAP_O2)),4)
+    if tormenta.activa then fp.print("TORMENTA",224,5,1,1,1,1) end
+    if velocidadJuego>1 then fp.print("X2",292,5,1,1,1,1) end
 end
 
 local function dibujarBarra()
@@ -1299,6 +1319,22 @@ local function dibujarBarra()
     elseif selAstro then ayuda="SELECCION: "..selAstro.nombre
     else ayuda="CLICK ASTRO: VER  DCHO:SOLTAR" end
     fp.print(ayuda,180,y+6,1,0.72,0.75,0.82)
+end
+
+local function dibujarTripulacion()
+    love.graphics.setColor(0,0,0,1); love.graphics.rectangle("fill",0,0,320,240)
+    fp.centrado("TU TRIPULACION",160,18,2,1,1,1)
+    for i,a in ipairs(astronautas) do
+        local x=18+(i-1)*60
+        retrato.dibujar(a,x,55,2)
+        fp.centrado(a.nombre,x+16,100,1,1,1,1)
+        fp.centrado(rasgosDe(a):sub(1,12),x+16,112,1,0.9,0.7,0.6)
+    end
+    fp.centrado("5 COLONOS. CADA UNO CON SU CARACTER.",160,150,1,1,1,1)
+    fp.centrado("SI CAE LA NAVE O CAEN ELLOS, SE ACABO.",160,164,1,1,1,1)
+    if math.floor(tiempoUI*2)%2==0 then
+        fp.centrado("PULSA UNA TECLA PARA BAJAR",160,200,1,1,1,1)
+    end
 end
 
 local function dibujarMenu()
@@ -1367,6 +1403,8 @@ function love.draw()
     video.beginFrame()
     if estado==MODO_MENU then
         dibujarMenu()
+    elseif estado==MODO_TRIPULACION then
+        dibujarTripulacion()
     else
         dibujarMundo()
         dibujarTormenta()
@@ -1393,6 +1431,8 @@ function love.keypressed(k)
     if pausa.keypressed(k) then return end
     if estado==MODO_MENU then
         if k=="return" or k=="kpenter" then nuevoJuego() end
+    elseif estado==MODO_TRIPULACION then
+        estado=MODO_JUGAR
     elseif estado==MODO_JUGAR then
         if k=="space" then velocidadJuego=(velocidadJuego==1) and 2 or 1
         elseif k=="1" or k=="2" then
@@ -1416,6 +1456,7 @@ function love.mousepressed(x,y,b)
     local mx,my=raton.x,raton.y
     if b==1 then
         if estado==MODO_MENU then nuevoJuego() return end
+        if estado==MODO_TRIPULACION then estado=MODO_JUGAR return end
         if estado==MODO_FIN then nuevoJuego() return end
         if estado~=MODO_JUGAR then return end
         local yBarra=240-BARRA_ALTO
