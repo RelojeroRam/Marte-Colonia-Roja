@@ -33,7 +33,9 @@ local function bl_wave(ph, f, tipo)
 end
 
 local function makeSample(o)
-  local n = math.max(16, math.floor(SR * o.dur))
+  -- eco: cola de sala horneada en la muestra (profundidad sin 8 bits)
+  local cola = o.eco and math.floor(SR * 0.45) or 0
+  local n = math.max(16, math.floor(SR * o.dur)) + cola
   local data = love.sound.newSoundData(n, SR, 16, 1)
   local f0 = o.f0 or 440
   local f1 = o.f1 or f0
@@ -46,7 +48,8 @@ local function makeSample(o)
   local drive = o.drive or 1     -- saturación suave (>1)
   local fase, fase2 = 0, 0
   local buf = {}
-  for i = 0, n - 1 do
+  local nbase = n - cola
+  for i = 0, nbase - 1 do
     local t = i / SR
     local p = t / o.dur
     local f = f0 + (f1 - f0) * p
@@ -87,6 +90,7 @@ end
     end
     buf[i] = v
   end
+  for i = nbase, n - 1 do buf[i] = 0 end
   -- Filtros post: paso bajo de 2 polos (redondea) y paso alto opcional
   local cut = lp or (SR * 0.42)
   if cut < SR * 0.45 then
@@ -103,6 +107,22 @@ end
       local x = buf[i]
       y = y + a * (x - y)
       buf[i] = x - y
+    end
+  end
+  -- Sala: tres rebotes suaves y cada vez mas oscuros (eco de cueva
+  -- marciana, no de consola). La cola ya viene en el tamano n.
+  if o.eco then
+    local seco = {}
+    for i = 0, n - 1 do seco[i] = buf[i] end
+    local rebotes = {{0.09, 0.32}, {0.17, 0.20}, {0.27, 0.12}}
+    for _, r in ipairs(rebotes) do
+      local d = math.floor(SR * r[1])
+      local y = 0
+      local a = 1 - math.exp(-2 * math.pi * 1600 / SR)  -- rebote oscuro
+      for i = 0, nbase - 1 do
+        y = y + a * (seco[i] - y)
+        if i + d < n then buf[i + d] = buf[i + d] + y * r[2] * o.eco end
+      end
     end
   end
   -- Normaliza el pico y aplica el vol de la receta (el balance entre
@@ -123,11 +143,11 @@ end
 local INST = {}
 local function buildInstruments()
     INST = {
-        bombo = {data = makeSample({onda="tri", f0=120, f1=42, dur=0.32, atk=0.002, rel=0.24, lp=300, drive=1.6, noise=0.06, vol=0.6}), vol=0.9},
-        caja  = {data = makeSample({onda="tri", f0=200, f1=160, dur=0.14, atk=0.001, rel=0.10, noise=0.75, hp=700, lp=5500, vol=0.5}), vol=0.7},
-        hat   = {data = makeSample({onda="rui", dur=0.06, atk=0.001, rel=0.05, hp=6500, lp=11000, vol=0.5}), vol=0.45},
-        tom   = {data = makeSample({onda="tri", f0=195, f1=92, dur=0.24, atk=0.002, rel=0.18, lp=900, vol=0.5}), vol=0.7},
-        cencerro = {data = makeSample({harm={{1,1},{1.5,0.8},{2.2,0.4}}, f0=540, dur=0.14, atk=0.001, rel=0.10, hp=400, lp=4200, vol=0.4}), vol=0.4},
+        bombo = {data = makeSample({onda="tri", f0=110, f1=40, dur=0.38, atk=0.004, rel=0.30, lp=260, drive=1.4, noise=0.04, eco=0.7, vol=0.6}), vol=0.75},
+        caja  = {data = makeSample({onda="tri", f0=190, f1=155, dur=0.18, atk=0.003, rel=0.14, noise=0.65, hp=600, lp=4200, eco=1.0, vol=0.5}), vol=0.55},
+        hat   = {data = makeSample({onda="rui", dur=0.08, atk=0.004, rel=0.07, hp=5500, lp=8000, eco=0.5, vol=0.5}), vol=0.32},
+        tom   = {data = makeSample({onda="tri", f0=185, f1=88, dur=0.30, atk=0.004, rel=0.24, lp=800, eco=0.9, vol=0.5}), vol=0.55},
+        cencerro = {data = makeSample({harm={{1,1},{1.5,0.8},{2.2,0.4}}, f0=540, dur=0.18, atk=0.003, rel=0.14, hp=400, lp=3400, eco=0.8, vol=0.4}), vol=0.3},
         -- efectos de ciencia ficcion
         laser = {data = makeSample({onda="sie", f0=900, f1=240, dur=0.16, atk=0.002, rel=0.1, lp=4500, vol=0.4}), vol=0.35},
         barrido = {data = makeSample({onda="sie", f0=200, f1=900, dur=0.5, atk=0.01, rel=0.3, lp=3800, vol=0.4}), vol=0.3},
