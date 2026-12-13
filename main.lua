@@ -46,6 +46,7 @@ local proyectiles, particulas, flotantes = {}, {}, {}
 local edificiosEnTile = {}
 
 local tiempo, tiempoUI, shake, doorT, zzT = 0, 0, 0, 0, 0
+local tormenta = {activa=false, t=0, proxima=75}
 local timerSpawn = 35
 local energiaF = 0
 local grid, canvasMapa = {}, nil
@@ -211,29 +212,21 @@ local function dibujarTileBase(px,py,tipo,tx,ty)
         else love.graphics.setColor(0.65,0.36,0.21,1) end
         love.graphics.rectangle("fill",px+math.floor(h*13),py+math.floor(h2*13),2,1)
     end
-    if tipo==T_ROCA then
-        -- roca sintetica: tres o cuatro pixeles en el suelo
-        love.graphics.setColor(0.42,0.37,0.34,1)
-        love.graphics.rectangle("fill",px+5,py+11,3,2)
-        love.graphics.rectangle("fill",px+9,py+12,2,2)
-        love.graphics.setColor(0.62,0.58,0.54,1)
-        love.graphics.rectangle("fill",px+6,py+10,2,1)
-        love.graphics.rectangle("fill",px+11,py+11,1,1)
-    elseif tipo==T_VETA then
-        -- cuarzo: cristales puntiagudos palidos sobre la roca
-        love.graphics.setColor(0.36,0.30,0.28,1)
-        love.graphics.circle("fill",px+5,py+12,3.2); love.graphics.circle("fill",px+11,py+12,3.0)
-        love.graphics.circle("fill",px+8,py+13,3.4)
-        local cristales={{5,12,3,6},{8,13,4,9},{11,12,3,7},{6.5,13,2,4},{10,13,2,5}}
-        for i,c in ipairs(cristales) do
-            local h=hash2(tx*13+i,ty*3+i*7)
-            love.graphics.setColor(0.78,0.74,0.92,0.92)
-            love.graphics.polygon("fill",px+c[1]-c[3]/2,py+c[2],px+c[1],py+c[2]-c[4]-h*2,px+c[1]+c[3]/2,py+c[2])
-            love.graphics.setColor(0.96,0.94,1,0.95)
-            love.graphics.polygon("fill",px+c[1],py+c[2]-c[4]-h*2,px+c[1]+c[3]/2,py+c[2],px+c[1],py+c[2])
-            love.graphics.setColor(1,1,1,1)
-            love.graphics.rectangle("fill",px+c[1],py+c[2]-c[4]-h*2,1,1)
+    if tipo==T_ROCA or tipo==T_VETA then
+        -- puntos de mineral en el suelo: roca gris, metal dorado
+        local oscuro = tipo==T_ROCA and {0.40,0.35,0.32} or {0.62,0.52,0.28}
+        local claro  = tipo==T_ROCA and {0.64,0.60,0.56} or {0.95,0.85,0.50}
+        local puntos={{4,11},{7,12},{10,11},{5,9},{9,9},{12,12},{7,7}}
+        for i,p in ipairs(puntos) do
+            local h=hash2(tx*7+i*5,ty*13+i)
+            if h>0.18 then
+                local c=(i%2==0) and claro or oscuro
+                love.graphics.setColor(c[1],c[2],c[3],1)
+                love.graphics.rectangle("fill",px+p[1],py+p[2],h>0.6 and 2 or 1,1)
+            end
         end
+        love.graphics.setColor(claro[1],claro[2],claro[3],1)
+        love.graphics.rectangle("fill",px+7,py+10,2,1)
     elseif tipo==T_CRATER then
         love.graphics.setColor(0.55,0.28,0.16,1); love.graphics.circle("fill",px+8,py+8,5)
         love.graphics.setColor(0.65,0.35,0.2,1); love.graphics.circle("fill",px+8,py+8,3)
@@ -871,10 +864,40 @@ local function actualizarProyectiles(dt)
 end
 
 -- ================= UPDATE MUNDO =================
+local function actualizarTormenta(dt)
+    if tormenta.activa then
+        tormenta.t=tormenta.t-dt
+        if tormenta.t<=0 then
+            tormenta.activa=false
+            tormenta.proxima=90+math.random()*90
+            -- la tormenta deja rocas y minerales por la colonia
+            local puestos=0
+            for intento=1,60 do
+                if puestos>=7 then break end
+                local tx=math.random(0,COLS-3)
+                local ty=math.random(0,FILAS-1)
+                if gridGet(tx,ty)==T_SUELO and not enPlaza(tx,ty) and not edificioEn(tx,ty) then
+                    gridSet(tx,ty,math.random()<0.65 and T_ROCA or T_VETA)
+                    puestos=puestos+1
+                end
+            end
+            versionGrid=versionGrid+1; renderMapa()
+            flotanteCentro("LA TORMENTA DEJA ROCAS Y MINERALES",{1,0.85,0.5})
+        end
+    else
+        tormenta.proxima=tormenta.proxima-dt
+        if tormenta.proxima<=0 then
+            tormenta.activa=true; tormenta.t=12
+            flotanteCentro("TORMENTA DE ARENA",{1,0.7,0.4})
+        end
+    end
+end
+
 local function updateMundo(dt)
     tiempo=tiempo+dt
     actualizarEnergia()
     actualizarPlantas(dt)
+    actualizarTormenta(dt)
     limpiarMarcas()
     if #marcas==0 and not avisoMarcas and tiempo>8 then
         avisoMarcas=true
@@ -1203,6 +1226,20 @@ local function dibujarTooltip()
     fp.print("AHORA: "..estadoTexto(a),8,51,1,0.6,0.9,0.6)
 end
 
+local function dibujarTormenta()
+    if not tormenta.activa then return end
+    local fuerza=math.min(1,tormenta.t/3,(12-tormenta.t)/2)
+    love.graphics.setColor(0.85,0.55,0.30,0.28*fuerza)
+    love.graphics.rectangle("fill",0,MAPA_OY,320,FILAS*T)
+    for i=1,70 do
+        local h=hash2(i,7); local h2=hash2(i,13)
+        local x=(h*360+tiempoUI*(140+h*120))%360-20
+        local y=MAPA_OY+h2*(FILAS*T)
+        love.graphics.setColor(0.95,0.72,0.45,(0.25+h*0.4)*fuerza)
+        love.graphics.rectangle("fill",x,y,3+h*7,1)
+    end
+end
+
 local function dibujarHUD()
     love.graphics.setColor(0.1,0.06,0.06,1); love.graphics.rectangle("fill",0,0,320,HUD_ALTO)
     love.graphics.setColor(0.4,0.25,0.2,1); love.graphics.rectangle("fill",0,HUD_ALTO-1,320,1)
@@ -1340,6 +1377,7 @@ function love.draw()
         dibujarMenu()
     else
         dibujarMundo()
+        dibujarTormenta()
         dibujarTooltip()
         dibujarHUD()
         dibujarBarra()
