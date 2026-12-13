@@ -16,7 +16,7 @@ function retrato.dibujar(a, x, y, esc)
     local s = a.semilla or 1
     local function px(dx, dy, w, h, claro)
         if claro then love.graphics.setColor(1, 0.15, 0.1, 1)
-        else love.graphics.setColor(0.55, 0.05, 0.03, 1) end
+        else love.graphics.setColor(0, 0, 0, 1) end
         love.graphics.rectangle("fill", x + dx * esc, y + dy * esc, w * esc, h * esc)
     end
     -- marco
