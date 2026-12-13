@@ -212,16 +212,14 @@ local function dibujarTileBase(px,py,tipo,tx,ty)
         love.graphics.rectangle("fill",px+math.floor(h*13),py+math.floor(h2*13),2,1)
     end
     if tipo==T_ROCA then
-        -- monton de piedras: cantos redondeados amontonados
-        local piedras={{4,11,3.2},{8,12,3.6},{12,11,3.0},{6,8,3.0},{10,8,2.8},{8,5.5,2.4}}
-        for i,p in ipairs(piedras) do
-            local h=hash2(tx*7+i*3,ty*11+i)
-            local g=0.34+h*0.22
-            love.graphics.setColor(g*0.92,g*0.86,g*0.82,1)
-            love.graphics.circle("fill",px+p[1],py+p[2],p[3])
-            love.graphics.setColor(g+0.22,g+0.20,g+0.18,1)
-            love.graphics.circle("fill",px+p[1]-1,py+p[2]-1,p[3]*0.45)
-        end
+        -- monton de piedras, sencillo: tres cantos
+        love.graphics.setColor(0.40,0.35,0.32,1)
+        love.graphics.circle("fill",px+5,py+11,3.4)
+        love.graphics.circle("fill",px+11,py+11,3.2)
+        love.graphics.setColor(0.52,0.47,0.43,1)
+        love.graphics.circle("fill",px+8,py+8,3.0)
+        love.graphics.setColor(0.68,0.64,0.60,1)
+        love.graphics.circle("fill",px+7,py+7,1.2)
     elseif tipo==T_VETA then
         -- cuarzo: cristales puntiagudos palidos sobre la roca
         love.graphics.setColor(0.36,0.30,0.28,1)
