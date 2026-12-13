@@ -212,14 +212,13 @@ local function dibujarTileBase(px,py,tipo,tx,ty)
         love.graphics.rectangle("fill",px+math.floor(h*13),py+math.floor(h2*13),2,1)
     end
     if tipo==T_ROCA then
-        -- monton de piedras, sencillo: tres cantos
-        love.graphics.setColor(0.40,0.35,0.32,1)
-        love.graphics.circle("fill",px+5,py+11,3.4)
-        love.graphics.circle("fill",px+11,py+11,3.2)
-        love.graphics.setColor(0.52,0.47,0.43,1)
-        love.graphics.circle("fill",px+8,py+8,3.0)
-        love.graphics.setColor(0.68,0.64,0.60,1)
-        love.graphics.circle("fill",px+7,py+7,1.2)
+        -- roca sintetica: tres o cuatro pixeles en el suelo
+        love.graphics.setColor(0.42,0.37,0.34,1)
+        love.graphics.rectangle("fill",px+5,py+11,3,2)
+        love.graphics.rectangle("fill",px+9,py+12,2,2)
+        love.graphics.setColor(0.62,0.58,0.54,1)
+        love.graphics.rectangle("fill",px+6,py+10,2,1)
+        love.graphics.rectangle("fill",px+11,py+11,1,1)
     elseif tipo==T_VETA then
         -- cuarzo: cristales puntiagudos palidos sobre la roca
         love.graphics.setColor(0.36,0.30,0.28,1)
