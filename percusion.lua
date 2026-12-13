@@ -142,18 +142,17 @@ end
 end
 local INST = {}
 local function buildInstruments()
+    -- Instrumentos simulados por codigo a partir de los que le
+    -- gustaron a Jose de Virtuosity Percussion (sin archivos):
+    -- shaker hacia abajo, conga aguda silenciada, arbol de
+    -- campanas y timbal bajo. Mas el bombo suave de siempre,
+    -- ya sin papel de base: solo aparece de vez en cuando.
     INST = {
-        bombo = {data = makeSample({onda="tri", f0=110, f1=40, dur=0.38, atk=0.004, rel=0.30, lp=260, drive=1.4, noise=0.04, eco=0.7, vol=0.6}), vol=0.75},
-        caja  = {data = makeSample({onda="tri", f0=190, f1=155, dur=0.18, atk=0.003, rel=0.14, noise=0.65, hp=600, lp=4200, eco=1.0, vol=0.5}), vol=0.55},
-        hat   = {data = makeSample({onda="rui", dur=0.08, atk=0.004, rel=0.07, hp=5500, lp=8000, eco=0.5, vol=0.5}), vol=0.32},
-        tom   = {data = makeSample({onda="tri", f0=185, f1=88, dur=0.30, atk=0.004, rel=0.24, lp=800, eco=0.9, vol=0.5}), vol=0.55},
-        cencerro = {data = makeSample({harm={{1,1},{1.5,0.8},{2.2,0.4}}, f0=540, dur=0.18, atk=0.003, rel=0.14, hp=400, lp=3400, eco=0.8, vol=0.4}), vol=0.3},
-        -- efectos de ciencia ficcion
-        laser = {data = makeSample({onda="sie", f0=900, f1=240, dur=0.16, atk=0.002, rel=0.1, lp=4500, vol=0.4}), vol=0.35},
-        barrido = {data = makeSample({onda="sie", f0=200, f1=900, dur=0.5, atk=0.01, rel=0.3, lp=3800, vol=0.4}), vol=0.3},
-        theremin = {data = makeSample({harm={{1,1},{2,0.25}}, f0=660, f1=990, dur=0.9, atk=0.15, rel=0.5, vibr=0.03, vibf=5.5, lp=4200, vol=0.35}), vol=0.35},
-        radio = {data = makeSample({onda="cua", f0=1250, f1=1250, dur=0.07, atk=0.001, rel=0.04, lp=6000, vol=0.35}), vol=0.3},
-        viento = {data = makeSample({onda="rui", dur=2.5, atk=0.8, rel=1.2, lp=750, vol=0.5}), vol=0.35},
+        shaker = {data = makeSample({onda="rui", dur=0.22, atk=0.06, rel=0.16, hp=4500, lp=9000, eco=0.4, vol=0.45}), vol=0.4},
+        conga  = {data = makeSample({onda="tri", f0=330, f1=215, dur=0.16, atk=0.002, rel=0.12, noise=0.18, lp=2600, eco=0.8, vol=0.55}), vol=0.6},
+        campana = {data = makeSample({harm={{1,1},{2.74,0.6},{5.43,0.3},{8.21,0.15}}, f0=2093, dur=0.5, atk=0.001, rel=0.45, hp=900, lp=9000, eco=0.6, vol=0.35}), vol=0.32},
+        timbal = {data = makeSample({harm={{1,1},{1.48,0.7},{2.09,0.45},{2.94,0.25}}, f0=196, f1=175, dur=0.4, atk=0.002, rel=0.32, noise=0.12, lp=3200, eco=1.0, vol=0.55}), vol=0.6},
+        bombo  = {data = makeSample({onda="tri", f0=110, f1=40, dur=0.38, atk=0.004, rel=0.30, lp=260, drive=1.4, noise=0.04, eco=0.7, vol=0.6}), vol=0.7},
     }
     for _,inst in pairs(INST) do
         inst.src = love.audio.newSource(inst.data, "static")
@@ -170,35 +169,37 @@ local function tocar(nombre, vol, tono)
     c:play()
 end
 
--- Secuenciador generativo: 16 pasos por compas, patron nuevo
--- cada compas segun probabilidades. La densidad deriva sola
--- y sube cuando hay combate.
+-- Piezas: cada pieza dura 4 compases con su instrumento y su
+-- caracter; entre piezas puede tocar silencio. Ritmo lento y
+-- mucho aire: la percusion acompana, no manda.
 local paso, acc, compas = 0, 0, 0
-local densidad = 0.35
-local patron = {}
+local pieza = "silencio"
+local campanas = 0  -- cascada del arbol de campanas en curso
 
-local function nuevoPatron(combate)
-    patron = {}
-    local d = densidad + (combate and 0.25 or 0)
-    for s = 1, 16 do
-        local ev = {}
-        if s == 1 or s == 9 or math.random() < d * 0.35 then ev[#ev+1] = "bombo" end
-        if s == 5 or s == 13 or math.random() < d * 0.18 then ev[#ev+1] = "caja" end
-        if math.random() < 0.25 + d * 0.6 then ev[#ev+1] = "hat" end
-        if math.random() < d * 0.12 then ev[#ev+1] = "tom" end
-        if math.random() < d * 0.05 then ev[#ev+1] = "cencerro" end
-        patron[s] = ev
+local function nuevaPieza(combate)
+    local r = math.random()
+    if combate then
+        if r < 0.4 then pieza = "timbal"
+        elseif r < 0.7 then pieza = "conga"
+        elseif r < 0.85 then pieza = "mixta"
+        else pieza = "shaker" end
+    else
+        if r < 0.25 then pieza = "silencio"
+        elseif r < 0.5 then pieza = "shaker"
+        elseif r < 0.7 then pieza = "conga"
+        elseif r < 0.85 then pieza = "campanas"
+        else pieza = "mixta" end
     end
 end
 
 function percusion.load()
     pcall(buildInstruments)
-    nuevoPatron(false)
+    nuevaPieza(false)
 end
 
 function percusion.update(dt, combate)
     if not INST.bombo then return end
-    local bpm = combate and 112 or 92
+    local bpm = combate and 82 or 62
     acc = acc + dt
     local durPaso = 60 / bpm / 4
     while acc >= durPaso do
@@ -206,20 +207,34 @@ function percusion.update(dt, combate)
         paso = paso % 16 + 1
         if paso == 1 then
             compas = compas + 1
-            -- la densidad pasea al azar, sin salir de su cauce
-            densidad = math.max(0.15, math.min(0.75, densidad + (math.random() - 0.5) * 0.18))
-            nuevoPatron(combate)
-            -- efectos de ciencia ficcion, escasos y al azar
-            local r = math.random()
-            if r < 0.10 then tocar("theremin", 0.8, 0.8 + math.random() * 0.5)
-            elseif r < 0.18 then tocar("barrido", 0.7)
-            elseif r < 0.26 then tocar("laser", 0.6, 0.7 + math.random() * 0.6)
-            elseif r < 0.32 then tocar("viento", 0.7) end
+            if compas % 4 == 1 then nuevaPieza(combate) end
+            if pieza == "campanas" and math.random() < 0.7 then campanas = 8 end
         end
-        for _,nombre in ipairs(patron[paso]) do
-            tocar(nombre, 0.75 + math.random() * 0.35, 0.97 + math.random() * 0.06)
+        -- arbol de campanas: cascada descendente de campanitas
+        if campanas > 0 then
+            tocar("campana", 0.5 + math.random() * 0.4, 0.7 + campanas * 0.09)
+            campanas = campanas - 1
         end
-        if math.random() < 0.03 then tocar("radio", 0.8, 0.9 + math.random() * 0.3) end
+        local v = 0.7 + math.random() * 0.4
+        if pieza == "shaker" then
+            if paso % 4 == 3 and math.random() < 0.8 then tocar("shaker", v) end
+            if paso == 1 and math.random() < 0.3 then tocar("conga", v * 0.7, 0.9) end
+        elseif pieza == "conga" then
+            if (paso == 1 or paso == 7 or paso == 11) and math.random() < 0.85 then
+                tocar("conga", v, 0.92 + math.random() * 0.16)
+            end
+            if paso == 14 and math.random() < 0.4 then tocar("shaker", v * 0.8) end
+        elseif pieza == "timbal" then
+            if (paso == 1 or paso == 9) and math.random() < 0.9 then tocar("timbal", v) end
+            if paso == 13 and math.random() < 0.5 then tocar("timbal", v * 0.8, 1.12) end
+            if paso == 5 and math.random() < 0.4 then tocar("bombo", v * 0.8) end
+        elseif pieza == "mixta" then
+            if paso == 1 and math.random() < 0.6 then tocar("bombo", v * 0.8) end
+            if paso == 6 and math.random() < 0.6 then tocar("conga", v) end
+            if paso == 11 and math.random() < 0.5 then tocar("timbal", v * 0.8, 0.95) end
+            if paso % 4 == 3 and math.random() < 0.5 then tocar("shaker", v * 0.8) end
+        end
+        -- "silencio" y "campanas": sin base, solo la cascada
     end
 end
 
