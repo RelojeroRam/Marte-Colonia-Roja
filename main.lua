@@ -9,6 +9,8 @@ local fp    = require "fuente_pixel"
 local pausa = require "pausa"
 local percusion = require "percusion"
 local fx = require "fx"
+local enemigos = require "enemigos"
+local ranking = require "ranking"
 
 -- ================= CONSTANTES =================
 local T = 16
@@ -46,7 +48,7 @@ local proyectiles, particulas, flotantes = {}, {}, {}
 local edificiosEnTile = {}
 
 local tiempo, tiempoUI, shake, doorT, zzT = 0, 0, 0, 0, 0
-local tormenta = {activa=false, t=0, proxima=75}
+local tormenta = {activa=false, t=0, dur=12, proxima=60+math.random()*90}
 local timerSpawn = 35
 local energiaF = 0
 local grid, canvasMapa = {}, nil
@@ -315,6 +317,7 @@ local function crearAstronauta()
 semilla=math.random(1,99999),
 prefMetal=math.random(),
 explorador=math.random(),
+reposicion=0.7+math.random()*0.7,
     }
     a.vel=30*a.velM
     astronautas[#astronautas+1]=a
@@ -487,6 +490,13 @@ local function actualizarDentro(a,dt)
             almacen.raciones=math.max(0,almacen.raciones-0.25*dt*a.glotoneria)
         end
         if a.satisfaccion>=90 or almacen.raciones<=0.05 then salirModulo(a) end
+    elseif a.motivo=="reponer" then
+        if almacen.oxigeno>0.5 and a.o2<a.o2Max then
+            local q=math.min(10*a.reposicion*dt,almacen.oxigeno,a.o2Max-a.o2)
+            almacen.oxigeno=almacen.oxigeno-q; a.o2=a.o2+q
+        end
+        a.vida=math.min(a.vidaMax,a.vida+0.9*a.reposicion*dt)
+        if a.o2>=a.o2Max-1 and a.vida>=a.vidaMax-0.5 then salirModulo(a) end
     elseif a.motivo=="refugio" then
         local peligro=false
         for _,e in ipairs(alienigenas) do
@@ -509,16 +519,11 @@ local function actualizarAstronauta(a,dt)
     if a.satisfaccion<=0 then a.vida=a.vida-0.4*dt end
  if a.sueno >= 95-a.suenoNeed*15 then entrarModulo(a,"dormir"); return end
  if a.satisfaccion <= 50-a.glotoneria*15 and almacen.raciones>0.5 then entrarModulo(a,"comer"); return end
-    -- oxígeno personal fuera del radio del módulo
-    if not enBase(a) then
-        a.o2=math.max(0,a.o2-0.7*dt)
-        if a.o2<=0 then a.vida=a.vida-2*dt end
-    else
-        if almacen.oxigeno>1 and a.o2<a.o2Max then
-            local q=math.min(8*dt,almacen.oxigeno,a.o2Max-a.o2)
-            almacen.oxigeno=almacen.oxigeno-q; a.o2=a.o2+q
-        end
-    end
+    -- oxígeno personal: fuera de la nave siempre baja;
+    -- solo se repone dentro, cada uno a su tasa
+    a.o2=math.max(0,a.o2-0.45*dt)
+    if a.o2<=0 then a.vida=a.vida-2*dt end
+    if a.o2<28 or a.vida<a.vidaMax*0.4 then entrarModulo(a,"reponer"); return end
 
     -- ¿entrar a dormir o comer?
     if a.sueno>=85 then entrarModulo(a,"dormir"); return end
@@ -759,31 +764,11 @@ local function intentarAmpliar()
 end
 
 -- ================= ALIENÍGENAS (insectoides) =================
-local function spawnAlien()
-    local tipo="corredor"
-    if tiempo>180 and math.random()<0.35 then tipo="bruto" end
-    local def=DEF_ALIENS[tipo]
-    local mult=1+math.min(2,tiempo/240)*0.5
-    local yc=MAPA_OY+((CUEVA_Y0+CUEVA_Y1)/2)*T+8
-    alienigenas[#alienigenas+1]={
-        tipo=tipo,
-        x=COLS*T-8, y=yc+math.random(-28,28),
-        vida=def.vida*mult, vidaMax=def.vida*mult,
-        vel=def.vel, danno=def.danno, cad=def.cad, tam=def.tam,
-        color={def.color[1],def.color[2],def.color[3]},
-        anim=math.random()*10, flash=0, cd=math.random(), dir=-1,
-    }
-    play("alien",0.35)
-end
-
 local function actualizarAliens(dt)
-    -- aparición aleatoria por la oquedad, cada vez más seguida
-    timerSpawn=timerSpawn-dt
-    if timerSpawn<=0 then
-        spawnAlien()
-        local baseInt=math.max(8,26-tiempo/30)
-        timerSpawn=baseInt*(0.6+math.random()*0.8)
-    end
+    -- aparición aleatoria por la oquedad (generador en enemigos.lua)
+    local yc=MAPA_OY+((CUEVA_Y0+CUEVA_Y1)/2)*T+8
+    local nuevo=enemigos.update(dt,tiempo,COLS*T-8,yc)
+    if nuevo then alienigenas[#alienigenas+1]=nuevo; play("alien",0.35) end
 
     for i=#alienigenas,1,-1 do
         local e=alienigenas[i]
@@ -869,11 +854,12 @@ local function actualizarTormenta(dt)
         tormenta.t=tormenta.t-dt
         if tormenta.t<=0 then
             tormenta.activa=false
-            tormenta.proxima=90+math.random()*90
-            -- la tormenta deja rocas y minerales por la colonia
+            tormenta.proxima=45+math.random()*150
+            -- la tormenta deja rocas y minerales: mas larga, mas deja
+            local meta=math.floor(2+tormenta.dur*0.45)
             local puestos=0
-            for intento=1,60 do
-                if puestos>=7 then break end
+            for intento=1,90 do
+                if puestos>=meta then break end
                 local tx=math.random(0,COLS-3)
                 local ty=math.random(0,FILAS-1)
                 if gridGet(tx,ty)==T_SUELO and not enPlaza(tx,ty) and not edificioEn(tx,ty) then
@@ -887,7 +873,9 @@ local function actualizarTormenta(dt)
     else
         tormenta.proxima=tormenta.proxima-dt
         if tormenta.proxima<=0 then
-            tormenta.activa=true; tormenta.t=12
+            tormenta.activa=true
+            tormenta.dur=6+math.random()*16
+            tormenta.t=tormenta.dur
             flotanteCentro("TORMENTA DE ARENA",{1,0.7,0.4})
         end
     end
@@ -996,7 +984,7 @@ nodosReclamados={}
     invernaderos[#invernaderos+1]=iv
     edificiosEnTile[8][5]=iv
     tiempo,shake,doorT,zzT=0,0,0,0
-    timerSpawn=35
+    enemigos.reset()
     modoConstruccion=nil; selAstro=nil; velocidadJuego=1
     avisoEnergia=false
     versionGrid=versionGrid+1
@@ -1184,8 +1172,6 @@ local function dibujarMundo()
     if shake>0 then love.graphics.translate(math.random(-1,1),math.random(-1,1)) end
 
     -- radio de oxígeno del módulo
-    love.graphics.setColor(0.4,0.8,1,0.07); love.graphics.circle("fill",PUERTA.x,PUERTA.y,base.radioOxigeno)
-    love.graphics.setColor(0.4,0.8,1,0.18); love.graphics.circle("line",PUERTA.x,PUERTA.y,base.radioOxigeno)
 
     if objetivo and objetivo.muerto then objetivo=nil end
     if objetivo then
@@ -1228,7 +1214,7 @@ end
 
 local function dibujarTormenta()
     if not tormenta.activa then return end
-    local fuerza=math.min(1,tormenta.t/3,(12-tormenta.t)/2)
+    local fuerza=math.min(1,tormenta.t/3,(tormenta.dur-tormenta.t)/2)
     love.graphics.setColor(0.85,0.55,0.30,0.28*fuerza)
     love.graphics.rectangle("fill",0,MAPA_OY,320,FILAS*T)
     for i=1,70 do
@@ -1269,6 +1255,11 @@ local function dibujarHUD()
     local cr,cg,cb=0.4,0.9,0.4
     if energiaF<1 then cr,cg,cb=1,0.4,0.3 end
     fp.print("ENERGIA +"..prod.."/-"..cons,4,10,1,cr,cg,cb)
+    love.graphics.setColor(0.35,0.35,0.4,1); love.graphics.rectangle("fill",120,11,40,3)
+    love.graphics.setColor(0.5,0.9,0.5,1); love.graphics.rectangle("fill",120,11,math.floor(40*base.vida/base.vidaMax),3)
+    love.graphics.setColor(0.35,0.35,0.4,1); love.graphics.rectangle("fill",168,11,40,3)
+    love.graphics.setColor(0.4,0.8,1,1); love.graphics.rectangle("fill",168,11,math.floor(40*math.min(1,almacen.oxigeno/CAP_O2)),3)
+    fp.print("NAVE",96,10,1,0.8,0.85,0.9)
     local crecidas, total=0,0
     for _,iv in ipairs(invernaderos) do
         for i=1,4 do local s=iv.slots[i] if s then total=total+1 if s.etapa==2 then crecidas=crecidas+1 end end end
@@ -1311,26 +1302,23 @@ local function dibujarBarra()
 end
 
 local function dibujarMenu()
-    love.graphics.setColor(0.12,0.05,0.03,1); love.graphics.rectangle("fill",0,0,320,240)
-    for i=1,140 do
-        local h=hash2(i,3); local h2=hash2(i,11)
-        love.graphics.setColor(0.5,0.25,0.15,0.4)
-        love.graphics.rectangle("fill",math.floor(h*318),math.floor(h2*238),2,1)
+    -- presentacion minimalista: la tormenta y los titulos en blanco
+    love.graphics.setColor(0.45,0.24,0.13,1); love.graphics.rectangle("fill",0,0,320,240)
+    for i=1,90 do
+        local h=hash2(i,7); local h2=hash2(i,13)
+        local x=(h*360+tiempoUI*(120+h*140))%360-20
+        local y=h2*240
+        love.graphics.setColor(0.95,0.72,0.45,0.18+h*0.35)
+        love.graphics.rectangle("fill",x,y,3+h*8,1)
     end
-    fp.centrado(TITULO,160,14,2,1,0.6,0.3)
-    fp.centrado("SUPERVIVENCIA LENTA EN EL PLANETA ROJO",160,32,1,0.8,0.6,0.5)
-    love.graphics.setColor(0.55,0.55,0.6,1); love.graphics.rectangle("fill",140,60,40,30)
-    love.graphics.setColor(0.5,0.7,0.85,0.8); love.graphics.circle("fill",160,60,12)
-    fp.print("LLEGAS CON O2, SEMILLAS Y RACIONES JUSTAS",40,104,1,0.5,0.85,1)
-    fp.print("LAS PLANTAS CRECIDAS DAN O2 Y COMIDA",40,114,1,0.5,0.85,0.5)
-    fp.print("SIN PANELES SOLARES NO HAY ENERGIA",40,124,1,1,0.6,0.3)
-    fp.print("LAS SEMILLAS GERMINAN MUY LENTO",40,134,1,0.5,0.85,0.5)
-    fp.print("RECOGE PIEDRA Y METAL PARA AMPLIAR",40,144,1,0.8,0.78,0.75)
-    fp.print("DUERMEN Y COMEN DENTRO DEL MODULO",40,154,1,0.7,0.75,0.8)
-    fp.print("CADA UNO TIENE SU CARACTER: OBSERVALOS",40,164,1,0.9,0.8,0.5)
-    fp.print("LOS BICHOS SALEN DE LA OQUEDAD... SIN AVISO",40,174,1,1,0.4,0.3)
+    love.graphics.setColor(0.85,0.55,0.30,0.16); love.graphics.rectangle("fill",0,0,320,240)
+    fp.centrado(TITULO,160,70,2,1,1,1)
+    fp.centrado("SUPERVIVENCIA LENTA EN EL PLANETA ROJO",160,96,1,1,1,1)
+    if ranking.record>0 then
+        fp.centrado("RECORD: "..ranking.record.." SOLES",160,120,1,1,0.9,0.6)
+    end
     if math.floor(tiempoUI*2)%2==0 then
-        fp.centrado("PULSA ENTER O CLICK PARA BAJAR",160,206,1,1,1,0.5)
+        fp.centrado("PULSA UNA TECLA",160,170,1,1,1,1)
     end
 end
 
@@ -1338,7 +1326,10 @@ local function dibujarFin()
     love.graphics.setColor(0,0,0,0.65); love.graphics.rectangle("fill",0,0,320,240)
     local txt = motivoFin=="tripulacion" and "SIN TRIPULACION" or "EL MODULO HA CAIDO"
     fp.centrado(txt,160,70,2,1,0.3,0.25)
-    fp.centrado("HAS RESISTIDO "..math.floor(tiempo/120).." SOLES",160,104,1,0.9,0.7,0.7)
+    local soles=math.floor(tiempo/120)
+    local esRecord=ranking.guardar(soles)
+    fp.centrado("HAS RESISTIDO "..soles.." SOLES",160,104,1,0.9,0.7,0.7)
+    fp.centrado(esRecord and "NUEVO RECORD" or ("RECORD: "..ranking.record.." SOLES"),160,118,1,1,0.9,0.5)
     if math.floor(tiempoUI*2)%2==0 then
         fp.centrado("ENTER: REINTENTAR  ESC: MENU",160,180,1,0.7,0.8,1)
     end
@@ -1350,6 +1341,7 @@ function love.load()
     initAudio()
     percusion.load()
     fx.load()
+    ranking.cargar()
     love.window.setTitle(TITULO)
     pausa.alReiniciar=function() nuevoJuego() end
     pausa.alMenu=function() estado=MODO_MENU end
