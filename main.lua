@@ -7,6 +7,7 @@
 local video = require "video"
 local fp    = require "fuente_pixel"
 local pausa = require "pausa"
+local percusion = require "percusion"
 
 -- ================= CONSTANTES =================
 local T = 16
@@ -1256,6 +1257,7 @@ end
 function love.load()
     video.load()
     initAudio()
+    percusion.load()
     love.window.setTitle(TITULO)
     pausa.alReiniciar=function() nuevoJuego() end
     pausa.alMenu=function() estado=MODO_MENU end
@@ -1271,6 +1273,7 @@ function love.update(dt)
     raton.x=(mx-video.offset_x)/video.scale
     raton.y=(my-video.offset_y)/video.scale
     if pausa.estaEnPausa() then return end
+    percusion.update(dt, #alienigenas>0)
     if estado==MODO_JUGAR then updateMundo(dt*velocidadJuego*RITMO)
     elseif estado==MODO_FIN then updateFX(dt) end
 end
